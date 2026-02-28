@@ -1,0 +1,279 @@
+/* Oracle Object-Oriented SQL Lab */
+
+
+/* Task 1: Creating Object Type with Member Functions */
+
+create or replace type student_type as object(
+ id NUMBER, 
+ name VARCHAR2(100), 
+ cgpa NUMBER(3,2), 
+ member function grade_category return varchar2,
+ member function scholarship_status return varchar2
+) not final;
+/
+
+create or replace type body student_type as 
+member function grade_category return varchar2 is
+begin
+ IF cgpa >= 3.7 THEN
+            RETURN 'Excellent';
+        ELSIF cgpa >= 3.0 THEN
+            RETURN 'Good';
+        ELSE
+            RETURN 'Average';
+ end if;
+end;
+
+member function scholarship_status return varchar2 is
+begin
+ IF cgpa >= 3.7 THEN
+            RETURN 'Full Scholarship';
+        ELSIF cgpa >= 3.0 THEN
+            RETURN 'Partial Scholarship';
+        ELSE
+            RETURN 'No Scholarship';
+        END IF;
+end;
+end;
+/
+
+create table students of student_type;
+
+INSERT INTO Students VALUES (Student_Type(1,'Ali',3.5));
+
+SELECT s.name,
+       s.cgpa,
+       s.scholarship_status() AS scholarship
+FROM Students s;
+
+
+/* Task 2: Inheritance Using UNDER */
+
+CREATE OR REPLACE TYPE Graduate_Student_Type 
+UNDER Student_Type ( 
+thesis_title VARCHAR2(200) 
+); 
+/
+
+CREATE TABLE Graduate_Students OF Graduate_Student_Type;
+
+INSERT INTO Graduate_Students VALUES ( 
+Graduate_Student_Type(2,'Sara',3.9,'AI Security'));
+
+SELECT g.name,
+       g.cgpa,
+       g.thesis_title,
+       g.grade_category()
+FROM Graduate_Students g;
+
+create or replace TYPE Undergraduate_Student_Type
+UNDER student_type(
+year_level number(1)
+);
+
+CREATE TABLE Undergraduate_Students OF Undergraduate_Student_Type;
+
+INSERT INTO Undergraduate_Students VALUES (
+    Undergraduate_Student_Type(3, 'Ali', 3.6, 2)
+);
+
+INSERT INTO Undergraduate_Students VALUES (
+    Undergraduate_Student_Type(4, 'Mona', 2.9, 1)
+);
+
+SELECT g.name,
+       g.cgpa,
+       g.year_level
+FROM undergraduate_Students g;
+
+
+/* Task 3: Polymorphism and Method Overriding */
+
+create or replace type Student_Poly_Type as object(
+id NUMBER,
+name VARCHAR2(100),
+cgpa NUMBER(3,2),
+member function discount return varchar2
+) not final;
+/
+
+create or replace type body Student_Poly_Type AS
+    MEMBER FUNCTION discount RETURN VARCHAR2 IS
+begin 
+ IF cgpa >= 3.7 THEN
+            RETURN '30%';
+        ELSIF cgpa >= 3.0 THEN
+            RETURN '20%';
+        ELSE
+            RETURN '0%';
+        END IF;
+end;
+end;
+/
+
+CREATE OR REPLACE TYPE Graduate_Poly_Type
+UNDER Student_Poly_Type (
+    thesis_title VARCHAR2(200),
+    OVERRIDING MEMBER FUNCTION discount RETURN VARCHAR2
+);
+/
+
+create or replace type body graduate_poly_type AS
+    OVERRIDING MEMBER FUNCTION discount RETURN VARCHAR2 IS
+    BEGIN
+        IF cgpa >= 3.7 THEN
+            RETURN '50%';
+        ELSIF cgpa >= 3.0 THEN
+            RETURN '35%';
+        ELSE
+            RETURN '10%';
+        END IF;
+    END;
+END;
+/
+
+CREATE TABLE Poly_Students OF Student_Poly_Type;
+/
+
+INSERT INTO Poly_Students VALUES (Student_Poly_Type(1, 'Ali', 3.8));
+
+CREATE TABLE Poly_Graduate OF Graduate_Poly_Type;
+/
+
+INSERT INTO Poly_Graduate VALUES (Graduate_Poly_Type(4, 'Sara', 3.9, 'AI Security'));
+
+SELECT s.name, s.discount() AS discount
+FROM Poly_Students s
+union all
+SELECT g.name, g.discount() AS discount
+FROM Poly_Graduate g;
+
+
+/* Task 5: Collections and REF */
+
+create type skill_array as varray(5) of varchar(30);
+
+create type project_list as table of varchar(50);
+
+CREATE TYPE Department_Type AS OBJECT (
+    dept_id NUMBER,
+    dept_name VARCHAR2(50)
+);
+/
+
+CREATE TYPE Employee_Type AS OBJECT (
+    emp_id NUMBER,
+    name VARCHAR2(100),
+    salary NUMBER(10,2),
+    skills Skill_Array,
+    projects Project_List,
+    dept REF Department_Type
+);
+/
+
+CREATE TABLE Employees OF Employee_Type
+NESTED TABLE projects STORE AS employee_projects;
+
+CREATE TABLE Departments OF Department_Type;
+
+INSERT INTO Departments VALUES (Department_Type(1,'HR'));
+INSERT INTO Departments VALUES (Department_Type(2,'IT'));
+/
+
+DECLARE
+    hr REF Department_Type;
+BEGIN
+    SELECT REF(d) INTO hr
+    FROM Departments d
+    WHERE d.dept_name = 'HR';
+
+    INSERT INTO Employees VALUES (
+        Employee_Type(
+            1,
+            'Ahmed',
+            12000,
+            Skill_Array('Java','SQL','Python'),
+            Project_List('Payroll System','Website'),
+            hr
+        )
+    );
+END;
+/
+
+SELECT e.name, DEREF(e.dept).dept_name AS department
+FROM Employees e;
+
+
+/* Lab 3 Task 1: Object-Relational REF Model */
+
+create or replace type instructor_type as object(
+instructor_id number,
+instructor_name varchar2(20)
+);
+
+create table instructors of instructor_type(
+primary key (instructor_id)
+);
+
+create or replace type student_ref_type as object (
+student_id NUMBER,
+name VARCHAR2(100),
+dept ref department_type,
+instructor ref instructor_type
+);
+
+create table srudent_ref of student_ref_type(
+scope for (dept) is departments,
+scope for (instructor) is instructors
+);
+
+INSERT INTO Departments VALUES (Department_Type(10,'computer science'));
+INSERT INTO Instructors VALUES (Instructor_Type(1,'Dr. Ahmed'));
+
+INSERT INTO Srudent_Ref
+SELECT Student_Ref_Type(1,'Ali', REF(d), REF(i))
+FROM Departments d, Instructors i
+WHERE d.dept_id = 10
+AND i.instructor_id = 1;
+
+select s.name,
+       deref(s.dept).dept_id,
+       deref(s.dept).dept_name,
+       deref(s.instructor).instructor_id,
+       deref(s.instructor).instructor_name
+from srudent_ref s;
+
+
+/* Lab 3 Task 4: Pure Relational Model */
+
+create table departments_r(
+department_id number primary key,
+department_name varchar2(20)
+);
+
+create table Instructors_R (
+instructor_id number PRIMARY KEY,
+instructor_name varchar2(100)
+);
+
+create table student_s(
+student_id NUMBER PRIMARY KEY,
+name VARCHAR2(100),
+dept_id NUMBER,
+instructor_id NUMBER,
+foreign key (dept_id) references departments_r(department_id),
+foreign key (instructor_id) references instructors_r(instructor_id)
+);
+
+INSERT INTO departments_r VALUES (20, 'Software Engineering');
+INSERT INTO instructors_r VALUES (1, 'Dr. Ahmed');
+INSERT INTO student_s VALUES (1, 'Ali', 20, 1);
+
+select s.name,
+       d.department_id,
+       d.department_name,
+       i.instructor_id,
+       i.instructor_name
+from student_s s
+join departments_r d on s.dept_id=d.department_id
+join instructors_r i on s.instructor_id=i.instructor_id;
